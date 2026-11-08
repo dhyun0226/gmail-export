@@ -123,7 +123,6 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import * as XLSX from 'xlsx';
 import {
   convertDgfWorkbookToExportRows,
   EXPORT_EXCEL_HEADERS,
@@ -165,13 +164,14 @@ const processFile = (file: File) => {
   selectedFileName.value = file.name;
   const reader = new FileReader();
 
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
       const resultBuffer = e.target?.result;
       if (!resultBuffer) return;
+      const XLSX = await import('xlsx');
       const data = new Uint8Array(resultBuffer as ArrayBuffer);
       const workbook = XLSX.read(data, { type: 'array' });
-      convertedRows.value = convertDgfWorkbookToExportRows(workbook);
+      convertedRows.value = convertDgfWorkbookToExportRows(workbook, XLSX.utils);
     } catch (err) {
       console.error(err);
       alert('파일을 파싱하는 중 오류가 발생했습니다. DGF 엑셀 파일 형식을 확인해주세요.');
@@ -187,8 +187,10 @@ const formatNumber = (val: any) => {
   return num.toLocaleString(undefined, { maximumFractionDigits: 4 });
 };
 
-const downloadExcel = () => {
+const downloadExcel = async () => {
   if (convertedRows.value.length === 0) return;
+
+  const XLSX = await import('xlsx');
 
   const exportData = convertedRows.value.map((row) => ({
     'HS 코드': row['HS 코드'],

@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx/xlsx.mjs';
+import type * as XLSXType from 'xlsx';
 
 export interface ExportExcelRow {
   'HS 코드': string;
@@ -30,18 +30,7 @@ export const EXPORT_EXCEL_HEADERS = [
   '순중량'
 ] as const;
 
-export function convertDgfWorkbookToExportRows(workbook: XLSX.WorkBook): ExportExcelRow[] {
-  const firstSheetName = workbook.SheetNames[0];
-  if (!firstSheetName) {
-    return [];
-  }
-  const worksheet = workbook.Sheets[firstSheetName];
-  if (!worksheet) {
-    return [];
-  }
-
-  // Convert sheet to 2D array (0-indexed)
-  const rawData = XLSX.utils.sheet_to_json<any[]>(worksheet, { header: 1 });
+export function convertDgfRawDataToExportRows(rawData: any[][]): ExportExcelRow[] {
   const rows: ExportExcelRow[] = [];
 
   // DGF 열 인덱스 매핑 (0-based)
@@ -104,4 +93,21 @@ export function convertDgfWorkbookToExportRows(workbook: XLSX.WorkBook): ExportE
   }
 
   return rows;
+}
+
+export function convertDgfWorkbookToExportRows(
+  workbook: XLSXType.WorkBook,
+  xlsxUtils: XLSXType.XLSX$Utils
+): ExportExcelRow[] {
+  const firstSheetName = workbook.SheetNames[0];
+  if (!firstSheetName) {
+    return [];
+  }
+  const worksheet = workbook.Sheets[firstSheetName];
+  if (!worksheet) {
+    return [];
+  }
+
+  const rawData = xlsxUtils.sheet_to_json<any[]>(worksheet, { header: 1 });
+  return convertDgfRawDataToExportRows(rawData);
 }

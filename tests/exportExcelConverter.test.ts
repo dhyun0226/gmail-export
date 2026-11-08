@@ -15,7 +15,7 @@ describe('Export Excel Converter Tests', () => {
 
     const buf = fs.readFileSync(dgfPath);
     const wb = XLSX.read(buf, { type: 'buffer' });
-    const rows = convertDgfWorkbookToExportRows(wb);
+    const rows = convertDgfWorkbookToExportRows(wb, XLSX.utils);
 
     // DGF 704264495(옵스팀).xlsx has 21 valid items (Item 10 to 30) and 2 summary rows at the bottom
     assert.strictEqual(rows.length, 21, 'Should convert 21 valid item rows and exclude 2 summary rows');
