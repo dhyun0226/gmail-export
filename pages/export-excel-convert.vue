@@ -4,8 +4,22 @@
     <div class="page-header">
       <h1 class="page-title">수출 엑셀 자동변환</h1>
       <p class="page-subtitle">
-        DGF 엑셀 파일(.xlsx, .xls)을 업로드하면 정해진 규칙에 맞춰 수출신고용 엑셀 양식으로 자동 변환하여 다운로드합니다.
+        엑셀 파일(.xlsx, .xls)을 업로드하면 정해진 규칙에 맞춰 수출신고용 엑셀 양식으로 자동 변환하여 다운로드합니다.
       </p>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex gap-1 border-b border-gray-200">
+      <button
+        v-for="t in tabs"
+        :key="t.key"
+        type="button"
+        class="px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors"
+        :class="mode === t.key ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+        @click="switchMode(t.key)"
+      >
+        {{ t.label }}
+      </button>
     </div>
 
     <!-- Upload Card -->
@@ -33,7 +47,7 @@
           </div>
           <div>
             <p class="text-sm font-semibold text-gray-700">
-              클릭하여 DGF 엑셀 파일을 선택하거나 여기로 드래그하세요
+              클릭하여 {{ mode === 'free' ? '무상' : 'DGF' }} 엑셀 파일을 선택하거나 여기로 드래그하세요
             </p>
             <p class="text-xs text-gray-400 mt-1">.xlsx, .xls 파일 지원</p>
           </div>
@@ -67,16 +81,7 @@
     <div class="card p-5 bg-gray-50 rounded-xl border border-gray-200">
       <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">변환 규칙 안내</h3>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs text-gray-600">
-        <div>• <b>HS 코드</b>: Q열</div>
-        <div>• <b>원산지</b>: V열</div>
-        <div>• <b>포장수량/단위</b>: 0 / VO</div>
-        <div>• <b>거래품명</b>: F열, H열</div>
-        <div>• <b>모델명</b>: G열</div>
-        <div>• <b>수량</b>: L열</div>
-        <div>• <b>단위</b>: M열</div>
-        <div>• <b>총금액</b>: N열</div>
-        <div>• <b>단가</b>: 총금액 ÷ 수량</div>
-        <div>• <b>순중량</b>: I열</div>
+        <div v-for="[k, v] in currentRules" :key="k">• <b>{{ k }}</b>: {{ v }}</div>
       </div>
     </div>
 
@@ -125,11 +130,33 @@
 import { ref, computed } from 'vue';
 import {
   convertDgfWorkbookToExportRows,
+  convertFreeWorkbookToExportRows,
   EXPORT_EXCEL_HEADERS,
   type ExportExcelRow
 } from '~/utils/exportExcelConverter';
 
 const headers = [...EXPORT_EXCEL_HEADERS];
+
+type Mode = 'general' | 'free';
+const tabs: { key: Mode; label: string }[] = [
+  { key: 'general', label: '엑셀자동변환(일반)' },
+  { key: 'free', label: '엑셀자동변환(무상)' }
+];
+const mode = ref<Mode>('general');
+
+const RULES: Record<Mode, [string, string][]> = {
+  general: [
+    ['HS 코드', 'Q열'], ['원산지', 'V열'], ['포장수량/단위', '0 / VO'], ['거래품명', 'F열, H열'],
+    ['모델명', 'G열'], ['수량', 'L열'], ['단위', 'M열'], ['총금액', 'N열'],
+    ['단가', '총금액 ÷ 수량'], ['순중량', 'I열']
+  ],
+  free: [
+    ['HS 코드', 'H열'], ['원산지', 'I열'], ['포장수량/단위', '0 / VO'], ['거래품명', 'C열'],
+    ['모델명', 'B열'], ['수량', 'K열'], ['단위', 'L열'], ['단가', 'R열'],
+    ['총금액', 'R열 × K열'], ['순중량', 'N열 × K열']
+  ]
+};
+const currentRules = computed(() => RULES[mode.value]);
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const isDragging = ref(false);
@@ -139,6 +166,14 @@ const convertedRows = ref<ExportExcelRow[]>([]);
 const previewRows = computed(() => {
   return convertedRows.value.slice(0, 50);
 });
+
+const switchMode = (m: Mode) => {
+  if (mode.value === m) return;
+  mode.value = m;
+  selectedFileName.value = '';
+  convertedRows.value = [];
+  if (fileInputRef.value) fileInputRef.value.value = '';
+};
 
 const triggerFileInput = () => {
   fileInputRef.value?.click();
@@ -171,10 +206,11 @@ const processFile = (file: File) => {
       const XLSX = await import('xlsx');
       const data = new Uint8Array(resultBuffer as ArrayBuffer);
       const workbook = XLSX.read(data, { type: 'array' });
-      convertedRows.value = convertDgfWorkbookToExportRows(workbook, XLSX.utils);
+      const convert = mode.value === 'free' ? convertFreeWorkbookToExportRows : convertDgfWorkbookToExportRows;
+      convertedRows.value = convert(workbook, XLSX.utils);
     } catch (err) {
       console.error(err);
-      alert('파일을 파싱하는 중 오류가 발생했습니다. DGF 엑셀 파일 형식을 확인해주세요.');
+      alert('파일을 파싱하는 중 오류가 발생했습니다. 엑셀 파일 형식을 확인해주세요.');
     }
   };
 
@@ -212,7 +248,8 @@ const downloadExcel = async () => {
   XLSX.utils.book_append_sheet(workbook, worksheet, '수출 엑셀 자동변환');
 
   const baseName = selectedFileName.value.replace(/\.[^/.]+$/, '');
-  const outFileName = `수출엑셀_자동변환_${baseName || 'export'}.xlsx`;
+  const prefix = mode.value === 'free' ? '수출엑셀_무상_자동변환' : '수출엑셀_자동변환';
+  const outFileName = `${prefix}_${baseName || 'export'}.xlsx`;
 
   XLSX.writeFile(workbook, outFileName);
 };

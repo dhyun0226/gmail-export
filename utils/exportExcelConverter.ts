@@ -111,3 +111,60 @@ export function convertDgfWorkbookToExportRows(
   const rawData = xlsxUtils.sheet_to_json<any[]>(worksheet, { header: 1 });
   return convertDgfRawDataToExportRows(rawData);
 }
+
+function toNum(v: unknown): number {
+  if (v == null) return NaN;
+  return parseFloat(String(v).replace(/,/g, ''));
+}
+
+/**
+ * 무상 수출 엑셀 변환 (0-based 열 인덱스)
+ * B=1(모델명), C=2(거래품명), H=7(HS 코드), I=8(원산지), K=10(수량),
+ * L=11(단위), N=13(단위 중량), R=17(단가)
+ * 총금액 = R × K, 순중량 = N × K
+ */
+export function convertFreeRawDataToExportRows(rawData: any[][]): ExportExcelRow[] {
+  const rows: ExportExcelRow[] = [];
+  const str = (v: unknown) => (v != null ? String(v).trim() : '');
+
+  for (let r = 1; r < rawData.length; r++) {
+    const row = rawData[r];
+    if (!row || row.length === 0) continue;
+
+    const model = str(row[1]);
+    const desc = str(row[2]);
+    const hsCode = str(row[7]);
+    if (!model && !desc && !hsCode) continue;
+
+    const qty = toNum(row[10]);
+    const unitPrice = toNum(row[17]);
+    const unitWeight = toNum(row[13]);
+
+    rows.push({
+      'HS 코드': hsCode,
+      '원산지': str(row[8]),
+      '포장수량': 0,
+      '포장단위': 'VO',
+      '거래품명(=모델명2)': desc,
+      '모델명': model,
+      '모델명2': desc,
+      '수량': !isNaN(qty) ? qty : str(row[10]),
+      '단위': str(row[11]) || 'EA',
+      '단가': !isNaN(unitPrice) ? unitPrice : 0,
+      '총금액': !isNaN(unitPrice) && !isNaN(qty) ? Number((unitPrice * qty).toFixed(4)) : 0,
+      '순중량': !isNaN(unitWeight) && !isNaN(qty) ? Number((unitWeight * qty).toFixed(4)) : 0
+    });
+  }
+
+  return rows;
+}
+
+export function convertFreeWorkbookToExportRows(
+  workbook: XLSXType.WorkBook,
+  xlsxUtils: XLSXType.XLSX$Utils
+): ExportExcelRow[] {
+  const name = workbook.SheetNames[0];
+  const ws = name ? workbook.Sheets[name] : undefined;
+  if (!ws) return [];
+  return convertFreeRawDataToExportRows(xlsxUtils.sheet_to_json<any[]>(ws, { header: 1 }));
+}
